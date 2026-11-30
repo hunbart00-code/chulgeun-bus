@@ -23,6 +23,14 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:16px;padding:5px;border-radius:16px;background:var(--card);border:1px solid var(--line)}
 .tab{height:42px;border:0;border-radius:12px;background:transparent;color:var(--sub);font-size:16px;font-weight:700;cursor:pointer}
 .tab.on{background:#2a303a;color:var(--ink)}
+.tab.empty{font-weight:500;color:#5d6674}
+.tab.empty.on{color:var(--sub)}
+.full{grid-column:1/-1}
+.full[hidden],.seg[hidden]{display:none}
+.seg{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg button{height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--sub);font-weight:700;cursor:pointer}
+.seg button.on{background:#2a303a;color:var(--ink);border-color:#3a414c}
+input[type=text]{font-size:17px}
 .hero{margin-top:14px;border-radius:26px;padding:24px 22px 22px;background:var(--card);border:1px solid var(--line);transition:background .4s}
 .hero.ok{background:linear-gradient(160deg,rgba(52,211,153,.16),var(--card) 60%)}
 .hero.tight{background:linear-gradient(160deg,rgba(251,191,36,.17),var(--card) 60%)}
@@ -79,6 +87,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--bus);outline-of
   <button class="icon" id="re" type="button" aria-label="새로고침"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
 </footer>
 <form id="form" hidden>
+  <label class="full" id="nameRow">목적지<input type="text" id="fN" maxlength="12" placeholder="목적지를 입력하세요" enterkeyhint="done"></label>
+  <div class="seg" id="seg"><button type="button" data-s="east">동쪽 · 삼양초</button><button type="button" data-s="west">서쪽 · 삼양동주민센터</button></div>
   <label>도착 목표<input type="time" id="fT"></label>
   <label>버스 타는 시간(분)<input type="number" id="fR" min="1" max="120" inputmode="numeric"></label>
   <div class="routes">보이는 노선<div class="rchips" id="rchips"></div></div>
@@ -88,10 +98,11 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--bus);outline-of
 var API = 'https://script.google.com/macros/s/AKfycbwGPaFrDGw30xT82De9CAYD-r9KOmWMSWiHdbbOtKRZf5th44OM2CmlWOnyCm1q5yi_/exec?json=1';
 var EVERY = 20000;
 var TABS = [
-  { id: 'jocheon', name: '조천초', stop: 'east', stopName: '삼양초등학교', dir: '동쪽 · 조천 방면', target: '08:40', ride: 15, routes: ['201', '311', '325', '341', '380'] },
-  { id: 'jungang', name: '중앙여중', stop: 'west', stopName: '삼양동주민센터', dir: '서쪽 · 제주시 방면', target: '', ride: 25, routes: null },
-  { id: 'merit', name: '메리트', stop: 'west', stopName: '삼양동주민센터', dir: '서쪽 · 제주시 방면', target: '', ride: 25, routes: null }
+  { id: 'jocheon', name: '조천초', stop: 'east', target: '08:40', ride: 15, routes: ['201', '311', '325', '341', '380'] },
+  { id: 'd2', name: '', stop: 'west', target: '', ride: 25, routes: null, free: true },
+  { id: 'd3', name: '', stop: 'west', target: '', ride: 25, routes: null, free: true }
 ];
+var STOPS = { east: { name: '삼양초등학교', dir: '동쪽 · 조천 방면' }, west: { name: '삼양동주민센터', dir: '서쪽 · 제주시 방면' } };
 var data = { east: { buses: [], got: 0, err: '' }, west: { buses: [], got: 0, err: '' } };
 var busy = {};
 var timer = null;
@@ -109,6 +120,8 @@ function cfg() {
   var t = tab();
   var c = load('bus_cfg_' + t.id, null) || {};
   return {
+    name: t.free ? (c.name || '') : t.name,
+    stop: t.free && c.stop ? c.stop : t.stop,
     target: c.target !== undefined ? c.target : t.target,
     ride: Number(c.ride) || t.ride,
     routes: c.routes !== undefined ? c.routes : t.routes
@@ -131,7 +144,7 @@ function judge(school, target) {
 }
 
 function view() {
-  var t = tab(), c = cfg(), d = data[t.stop], now = Date.now();
+  var c = cfg(), d = data[c.stop], now = Date.now();
   return d.buses.filter(function (b) {
     return !c.routes || c.routes.indexOf(b.no) > -1;
   }).map(function (b) {
@@ -145,13 +158,14 @@ function untilText(ms) { return ms < 60000 ? '곧 도착' : Math.floor(ms / 6000
 
 function renderTabs() {
   $('tabs').innerHTML = TABS.map(function (t) {
-    return '<button type="button" class="tab' + (t.id === cur ? ' on' : '') + '" data-id="' + t.id + '">' + esc(t.name) + '</button>';
+    var n = t.free ? ((load('bus_cfg_' + t.id, null) || {}).name || '') : t.name;
+    return '<button type="button" class="tab' + (t.id === cur ? ' on' : '') + (n ? '' : ' empty') + '" data-id="' + t.id + '">' + esc(n || '목적지 입력') + '</button>';
   }).join('');
 }
 
 function seenRoutes() {
-  var t = tab(), c = cfg(), set = {};
-  data[t.stop].buses.forEach(function (b) { set[b.no] = 1; });
+  var c = cfg(), set = {};
+  data[c.stop].buses.forEach(function (b) { set[b.no] = 1; });
   (c.routes || []).forEach(function (r) { set[r] = 1; });
   return Object.keys(set).sort(function (a, b) { return Number(a) - Number(b) || (a < b ? -1 : 1); });
 }
@@ -166,9 +180,9 @@ function renderRoutes() {
 }
 
 function render() {
-  var t = tab(), c = cfg(), d = data[t.stop];
+  var c = cfg(), d = data[c.stop], st = STOPS[c.stop];
   $('clock').textContent = hm(new Date());
-  $('stop').innerHTML = esc(t.stopName) + '<small>' + esc(t.dir) + '</small>';
+  $('stop').innerHTML = esc(st.name) + '<small>' + esc(st.dir) + '</small>';
   $('set').innerHTML = (c.target ? '목표 <b>' + esc(c.target) + '</b> · ' : '') + '타는 시간 <b>' + esc(c.ride) + '분</b>' + (c.routes ? ' · <b>' + c.routes.length + '개 노선</b>' : '');
   $('upd').textContent = d.got ? hm(new Date(d.got)) + ' 갱신' : '';
 
@@ -193,7 +207,7 @@ function render() {
     '<span class="pill">' + (f.j.text || '다음 버스') + '</span>' +
     '<div class="row1"><div class="big">' + (f.remain < 60000 ? '곧' : Math.floor(f.remain / 60000) + '<small>분</small>') + '</div>' +
     '<span class="no">' + esc(f.no) + '</span></div>' +
-    '<p class="meta">' + esc(f.left) + '정류장 전 · ' + esc(t.name) + ' <b>' + hm(f.school) + '</b> 도착 예상</p>';
+    '<p class="meta">' + esc(f.left) + '정류장 전 · ' + esc(c.name || '목적지') + ' <b>' + hm(f.school) + '</b> 도착 예상</p>';
   list.innerHTML = v.slice(1).map(function (b) {
     return '<li><span class="no">' + esc(b.no) + '</span>' +
       '<span class="when">' + untilText(b.remain) + '<span>' + esc(b.left) + '정류장</span></span>' +
@@ -202,7 +216,7 @@ function render() {
 }
 
 function fetchNow() {
-  var s = tab().stop;
+  var s = cfg().stop;
   if (busy[s]) return;
   busy[s] = true;
   $('re').classList.add('spin');
@@ -224,17 +238,28 @@ function fetchNow() {
 function start() { stop(); fetchNow(); timer = setInterval(fetchNow, EVERY); }
 function stop() { if (timer) clearInterval(timer); timer = null; }
 
+function renderSeg() {
+  var s = cfg().stop;
+  [].forEach.call($('seg').children, function (b) { b.classList.toggle('on', b.dataset.s === s); });
+}
 function openForm(show) {
   var f = $('form'), c = cfg();
   f.hidden = !show;
-  if (show) { $('fT').value = c.target || ''; $('fR').value = c.ride; renderRoutes(); }
+  if (show) {
+    var free = !!tab().free;
+    $('nameRow').hidden = !free; $('seg').hidden = !free;
+    $('fN').value = c.name; renderSeg();
+    $('fT').value = c.target || ''; $('fR').value = c.ride; renderRoutes();
+  }
 }
 
 $('tabs').addEventListener('click', function (e) {
   var b = e.target.closest('.tab'); if (!b) return;
   cur = b.dataset.id; save('bus_tab', cur);
-  renderTabs(); openForm(false);
-  var d = data[tab().stop];
+  renderTabs();
+  var c = cfg();
+  openForm(!!tab().free && !c.name);
+  var d = data[c.stop];
   render();
   if (!d.got || Date.now() - d.got > 10000) fetchNow();
 });
@@ -260,12 +285,20 @@ $('inst').addEventListener('click', function () {
 });
 $('re').addEventListener('click', fetchNow);
 $('set').addEventListener('click', function () { openForm($('form').hidden); });
+$('fN').addEventListener('input', function () { setCfg({ name: this.value.trim() }); renderTabs(); render(); });
+$('fN').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); this.blur(); } });
+$('seg').addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (!b) return;
+  setCfg({ stop: b.dataset.s, routes: null }); renderSeg(); renderRoutes(); render();
+  var d = data[b.dataset.s]; if (!d.got || Date.now() - d.got > 10000) fetchNow();
+});
 $('fT').addEventListener('change', function () { setCfg({ target: this.value || '' }); render(); });
 $('fR').addEventListener('change', function () { var n = Math.round(+this.value); if (n > 0 && n <= 120) { setCfg({ ride: n }); render(); } });
 $('form').addEventListener('submit', function (e) { e.preventDefault(); });
 document.addEventListener('visibilitychange', function () { if (document.hidden) stop(); else start(); });
 
 renderTabs();
+if (tab().free && !cfg().name) openForm(true);
 setInterval(render, 1000);
 render();
 start();
