@@ -52,6 +52,9 @@ input[type=text]{font-size:17px}
 .when{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
 .when span{font-size:14px;font-weight:500;color:var(--sub);margin-left:6px}
 .arr{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--sub);text-align:right}
+.list li.miss{opacity:.4}
+.meta2{margin-top:4px;font-size:15px;color:var(--sub)}
+.meta2 b{color:var(--ink)}
 .arr.ok{color:var(--ok)}.arr.tight{color:var(--tight)}.arr.late{color:var(--late)}
 footer{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:20px}
 .chip{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:10px 16px;font-size:15px;color:var(--sub);cursor:pointer;text-align:left}
@@ -91,6 +94,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--bus);outline-of
   <div class="seg" id="seg"><button type="button" data-s="east">동쪽 · 삼양초</button><button type="button" data-s="west">서쪽 · 삼양동주민센터</button></div>
   <label>도착 목표<input type="time" id="fT"></label>
   <label>버스 타는 시간(분)<input type="number" id="fR" min="1" max="120" inputmode="numeric"></label>
+  <label>집에서 정류장까지(분)<input type="number" id="fW" min="0" max="60" inputmode="numeric"></label>
   <div class="routes">보이는 노선<div class="rchips" id="rchips"></div></div>
 </form>
 <script>
@@ -134,6 +138,8 @@ function setCfg(patch) {
   save('bus_cfg_' + tab().id, c);
 }
 
+function walk(stop) { var w = Number(load('bus_walk_' + stop, 5)); return w >= 0 ? w : 5; }
+
 function judge(school, target) {
   if (!target) return { cls: '', text: '' };
   var p = target.split(':'), g = new Date(); g.setHours(+p[0], +p[1], 0, 0);
@@ -151,7 +157,8 @@ function view() {
   }).map(function (b) {
     var at = d.got + b.sec * 1000;
     var school = new Date(Math.floor((at + c.ride * 60000) / 60000) * 60000);
-    return { no: b.no, left: b.left, remain: at - now, school: school, j: judge(school, c.target) };
+    var leave = at - now - walk(c.stop) * 60000;
+    return { no: b.no, left: b.left, remain: at - now, leave: leave, ok: leave > -30000, school: school, j: judge(school, c.target) };
   }).filter(function (b) { return b.remain > -60000 && b.remain < 5400000; });
 }
 
@@ -184,7 +191,7 @@ function render() {
   var c = cfg(), d = data[c.stop], st = STOPS[c.stop];
   $('clock').textContent = hm(new Date());
   $('stop').innerHTML = esc(st.name) + '<small>' + esc(st.dir) + '</small>';
-  $('set').innerHTML = (c.target ? '목표 <b>' + esc(c.target) + '</b> · ' : '') + '타는 시간 <b>' + esc(c.ride) + '분</b>' + (c.routes ? ' · <b>' + c.routes.length + '개 노선</b>' : '');
+  $('set').innerHTML = (c.target ? '목표 <b>' + esc(c.target) + '</b> · ' : '') + '걷기 <b>' + walk(c.stop) + '분</b> · 버스 <b>' + esc(c.ride) + '분</b>';
   $('upd').textContent = d.got ? hm(new Date(d.got)) + ' 갱신' : '';
 
   var hero = $('hero'), list = $('list');
@@ -202,15 +209,17 @@ function render() {
     list.innerHTML = '';
     return;
   }
-  var f = v[0];
+  var f = v.filter(function (b) { return b.ok; })[0] || v[0];
+  var now0 = f.leave < 60000;
   hero.className = 'hero ' + f.j.cls;
   hero.innerHTML =
-    '<span class="pill">' + (f.j.text || '다음 버스') + '</span>' +
-    '<div class="row1"><div class="big">' + (f.remain < 60000 ? '곧' : Math.floor(f.remain / 60000) + '<small>분</small>') + '</div>' +
+    '<span class="pill">' + (f.j.text || (now0 ? '지금 나가세요' : '출발까지')) + '</span>' +
+    '<div class="row1"><div class="big">' + (now0 ? '지금' : Math.floor(f.leave / 60000) + '<small>분 뒤 출발</small>') + '</div>' +
     '<span class="no">' + esc(f.no) + '</span></div>' +
-    '<p class="meta">' + esc(f.left) + '정류장 전 · ' + esc(c.name || '목적지') + ' <b>' + hm(f.school) + '</b> 도착 예상</p>';
-  list.innerHTML = v.slice(1).map(function (b) {
-    return '<li><span class="no">' + esc(b.no) + '</span>' +
+    '<p class="meta">버스 <b>' + untilText(f.remain) + (f.remain < 60000 ? '' : ' 후') + '</b> · ' + esc(f.left) + '정류장 전</p>' +
+    '<p class="meta2">' + esc(c.name || '목적지') + ' <b>' + hm(f.school) + '</b> 도착 예상</p>';
+  list.innerHTML = v.filter(function (b) { return b !== f; }).map(function (b) {
+    return '<li' + (b.ok ? '' : ' class="miss"') + '><span class="no">' + esc(b.no) + '</span>' +
       '<span class="when">' + untilText(b.remain) + '<span>' + esc(b.left) + '정류장</span></span>' +
       '<span class="arr ' + b.j.cls + '">' + hm(b.school) + '</span></li>';
   }).join('');
@@ -236,6 +245,20 @@ function fetchNow() {
     });
 }
 
+function autoTab() {
+  var now = new Date(), best = null, bestT = Infinity;
+  TABS.forEach(function (t) {
+    var c = load('bus_cfg_' + t.id, null) || {};
+    var target = c.target !== undefined ? c.target : t.target;
+    if (!target) return;
+    var p = target.split(':'), g = new Date(); g.setHours(+p[0], +p[1], 0, 0);
+    var diff = g - now;
+    if (diff > 0 && diff <= 3 * 3600000 && diff < bestT) { best = t.id; bestT = diff; }
+  });
+  if (best && best !== cur) { cur = best; save('bus_tab', cur); renderTabs(); openForm(false); }
+}
+var hiddenAt = 0;
+
 function start() { stop(); fetchNow(); timer = setInterval(fetchNow, EVERY); }
 function stop() { if (timer) clearInterval(timer); timer = null; }
 
@@ -250,7 +273,7 @@ function openForm(show) {
     var free = !!tab().free;
     $('nameRow').hidden = !free; $('seg').hidden = !free;
     $('fN').value = c.name; renderSeg();
-    $('fT').value = c.target || ''; $('fR').value = c.ride; renderRoutes();
+    $('fT').value = c.target || ''; $('fR').value = c.ride; $('fW').value = walk(c.stop); renderRoutes();
   }
 }
 
@@ -290,14 +313,19 @@ $('fN').addEventListener('input', function () { setCfg({ name: this.value.trim()
 $('fN').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); this.blur(); } });
 $('seg').addEventListener('click', function (e) {
   var b = e.target.closest('button'); if (!b) return;
-  setCfg({ stop: b.dataset.s, routes: null }); renderSeg(); renderRoutes(); render();
+  setCfg({ stop: b.dataset.s, routes: null }); renderSeg(); renderRoutes(); $('fW').value = walk(b.dataset.s); render();
   var d = data[b.dataset.s]; if (!d.got || Date.now() - d.got > 10000) fetchNow();
 });
 $('fT').addEventListener('change', function () { setCfg({ target: this.value || '' }); render(); });
 $('fR').addEventListener('change', function () { var n = Math.round(+this.value); if (n > 0 && n <= 120) { setCfg({ ride: n }); render(); } });
+$('fW').addEventListener('change', function () { var n = Math.round(+this.value); if (n >= 0 && n <= 60) { save('bus_walk_' + cfg().stop, n); render(); } });
 $('form').addEventListener('submit', function (e) { e.preventDefault(); });
-document.addEventListener('visibilitychange', function () { if (document.hidden) stop(); else start(); });
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden) { hiddenAt = Date.now(); stop(); }
+  else { if (Date.now() - hiddenAt > 600000) autoTab(); render(); start(); }
+});
 
+autoTab();
 renderTabs();
 if (tab().free && !cfg().name) openForm(true);
 setInterval(render, 1000);
