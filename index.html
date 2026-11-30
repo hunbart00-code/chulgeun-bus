@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1216">
+<title>출근 버스</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+:root{--bg:#0f1216;--card:#191d23;--line:#272c34;--ink:#f3f5f8;--sub:#8d96a5;--ok:#34d399;--tight:#fbbf24;--late:#f87171;--bus:#3466f0}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--bg)}
+body{color:var(--ink);font-family:Pretendard,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;-webkit-font-smoothing:antialiased;max-width:520px;margin:0 auto;padding:calc(22px + env(safe-area-inset-top)) 18px calc(36px + env(safe-area-inset-bottom))}
+button,input{font:inherit;color:inherit}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.stop{font-size:19px;font-weight:700}
+.clock{font-size:17px;color:var(--sub);font-variant-numeric:tabular-nums}
+.hero{margin-top:16px;border-radius:26px;padding:24px 22px 22px;background:var(--card);border:1px solid var(--line);transition:background .4s}
+.hero.ok{background:linear-gradient(160deg,rgba(52,211,153,.16),var(--card) 60%)}
+.hero.tight{background:linear-gradient(160deg,rgba(251,191,36,.17),var(--card) 60%)}
+.hero.late{background:linear-gradient(160deg,rgba(248,113,113,.18),var(--card) 60%)}
+.pill{display:inline-block;font-size:15px;font-weight:700;padding:6px 12px;border-radius:99px;background:rgba(255,255,255,.07);color:var(--sub)}
+.ok .pill{background:rgba(52,211,153,.18);color:var(--ok)}
+.tight .pill{background:rgba(251,191,36,.18);color:var(--tight)}
+.late .pill{background:rgba(248,113,113,.18);color:var(--late)}
+.row1{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:16px}
+.big{font-size:72px;font-weight:800;line-height:.9;letter-spacing:-2px;font-variant-numeric:tabular-nums}
+.big small{font-size:28px;font-weight:700;letter-spacing:0;margin-left:4px}
+.no{display:inline-flex;align-items:center;justify-content:center;min-width:64px;height:40px;padding:0 12px;border-radius:12px;background:var(--bus);font-size:22px;font-weight:800;color:#fff}
+.meta{margin-top:14px;font-size:17px;color:var(--sub)}
+.meta b{color:var(--ink);font-weight:700}
+.msg{margin-top:14px;font-size:17px;color:var(--sub);line-height:1.5}
+.list{list-style:none;margin-top:14px}
+.list li{display:grid;grid-template-columns:64px 1fr auto;align-items:center;gap:14px;padding:15px 4px;border-bottom:1px solid var(--line)}
+.list .no{min-width:0;width:64px;height:34px;font-size:18px;border-radius:10px}
+.when{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+.when span{font-size:14px;font-weight:500;color:var(--sub);margin-left:6px}
+.arr{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--sub);text-align:right}
+.arr.ok{color:var(--ok)}.arr.tight{color:var(--tight)}.arr.late{color:var(--late)}
+footer{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:20px}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:10px 16px;font-size:15px;color:var(--sub);cursor:pointer}
+.chip b{color:var(--ink)}
+.upd{font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums;margin-left:auto}
+.icon{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;cursor:pointer}
+.icon svg{width:20px;height:20px;stroke:var(--ink)}
+.icon.spin svg{animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+form{margin-top:14px;padding:18px;border-radius:20px;background:var(--card);border:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:14px}
+form[hidden]{display:none}
+label{font-size:14px;color:var(--sub);display:grid;gap:8px}
+input{background:var(--bg);border:1px solid var(--line);border-radius:12px;height:48px;padding:0 12px;font-size:18px;width:100%;color-scheme:dark}
+button:focus-visible,input:focus-visible{outline:2px solid var(--bus);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.icon.spin svg{animation:none}.hero{transition:none}}
+</style></head>
+<body>
+<header><div class="stop">삼양초등학교</div><div class="clock" id="clock"></div></header>
+<section class="hero" id="hero"><span class="pill">불러오는 중</span></section>
+<ul class="list" id="list"></ul>
+<footer>
+  <button class="chip" id="set" type="button"></button>
+  <span class="upd" id="upd"></span>
+  <button class="icon" id="re" type="button" aria-label="새로고침"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
+</footer>
+<form id="form" hidden>
+  <label>학교 도착 목표<input type="time" id="fT"></label>
+  <label>버스 타는 시간(분)<input type="number" id="fR" min="1" max="90" inputmode="numeric"></label>
+</form>
+<script>
+{
+var API = 'https://script.google.com/macros/s/AKfycbwGPaFrDGw30xT82De9CAYD-r9KOmWMSWiHdbbOtKRZf5th44OM2CmlWOnyCm1q5yi_/exec?json=1';
+var TARGET0 = '08:40', RIDE0 = 15, EVERY = 20000;
+var st = { buses: [], got: 0, err: '', busy: false };
+var timer = null;
+
+function load(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
+function save(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+var target = load('bus_target', TARGET0);
+var ride = Number(load('bus_ride', RIDE0)) || RIDE0;
+
+var $ = function (id) { return document.getElementById(id); };
+function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function hm(d) { return d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2); }
+function goal() { var p = target.split(':'), d = new Date(); d.setHours(+p[0], +p[1], 0, 0); return d; }
+
+function judge(school) {
+  var g = goal();
+  if (Date.now() > g.getTime()) return { cls: '', text: '' };
+  var m = Math.floor((g - school) / 60000);
+  if (m >= 5) return { cls: 'ok', text: '여유 ' + m + '분' };
+  if (m >= 0) return { cls: 'tight', text: '빠듯 ' + m + '분' };
+  return { cls: 'late', text: '지각 ' + (-m) + '분' };
+}
+
+function view() {
+  var now = Date.now();
+  return st.buses.map(function (b) {
+    var at = st.got + b.sec * 1000;
+    var school = new Date(Math.floor((at + ride * 60000) / 60000) * 60000);
+    return { no: b.no, left: b.left, remain: at - now, school: school, j: judge(school) };
+  }).filter(function (b) { return b.remain > -60000; });
+}
+
+function untilText(ms) {
+  if (ms < 60000) return '곧 도착';
+  return Math.floor(ms / 60000) + '분';
+}
+
+function render() {
+  var now = new Date();
+  $('clock').textContent = hm(now);
+  $('set').innerHTML = '목표 <b>' + esc(target) + '</b> · 타는 시간 <b>' + esc(ride) + '분</b>';
+  $('upd').textContent = st.got ? hm(new Date(st.got)) + ' 갱신' : '';
+
+  var hero = $('hero'), list = $('list');
+  if (st.err) {
+    hero.className = 'hero';
+    hero.innerHTML = '<span class="pill">확인 필요</span><p class="msg">' + esc(st.err) + '</p>';
+    list.innerHTML = '';
+    return;
+  }
+  if (!st.got) return;
+  var v = view();
+  if (!v.length) {
+    hero.className = 'hero';
+    hero.innerHTML = '<span class="pill">도착 예정 없음</span><p class="msg">지금 이 정류장으로 오는 버스가 없습니다.</p>';
+    list.innerHTML = '';
+    return;
+  }
+  var f = v[0];
+  var soon = f.remain < 60000;
+  hero.className = 'hero ' + f.j.cls;
+  hero.innerHTML =
+    (f.j.text ? '<span class="pill">' + f.j.text + '</span>' : '<span class="pill">다음 버스</span>') +
+    '<div class="row1"><div class="big">' + (soon ? '곧' : Math.floor(f.remain / 60000) + '<small>분</small>') + '</div>' +
+    '<span class="no">' + esc(f.no) + '</span></div>' +
+    '<p class="meta">' + esc(f.left) + '정류장 전 · 학교 <b>' + hm(f.school) + '</b> 도착 예상</p>';
+
+  list.innerHTML = v.slice(1).map(function (b) {
+    return '<li><span class="no">' + esc(b.no) + '</span>' +
+      '<span class="when">' + untilText(b.remain) + '<span>' + esc(b.left) + '정류장</span></span>' +
+      '<span class="arr ' + b.j.cls + '">' + hm(b.school) + '</span></li>';
+  }).join('');
+}
+
+function fetchNow() {
+  if (st.busy) return;
+  st.busy = true;
+  $('re').classList.add('spin');
+  fetch(API + '&t=' + Date.now(), { cache: 'no-store' })
+    .then(function (res) { if (!res.ok) throw new Error('http'); return res.json(); })
+    .then(function (r) {
+      st.got = Date.now();
+      if (r && r.error) { st.err = r.error; st.buses = []; }
+      else { st.err = ''; st.buses = (r && r.buses) || []; }
+    })
+    .catch(function () { st.err = '연결이 끊겼습니다. 새로고침을 눌러 주세요.'; })
+    .then(function () { st.busy = false; $('re').classList.remove('spin'); render(); });
+}
+
+function start() { stop(); fetchNow(); timer = setInterval(fetchNow, EVERY); }
+function stop() { if (timer) clearInterval(timer); timer = null; }
+
+$('re').addEventListener('click', fetchNow);
+$('set').addEventListener('click', function () {
+  var f = $('form');
+  f.hidden = !f.hidden;
+  $('fT').value = target;
+  $('fR').value = ride;
+});
+$('fT').addEventListener('change', function () { if (this.value) { target = this.value; save('bus_target', target); render(); } });
+$('fR').addEventListener('change', function () { var n = Math.round(+this.value); if (n > 0 && n < 120) { ride = n; save('bus_ride', ride); render(); } });
+$('form').addEventListener('submit', function (e) { e.preventDefault(); });
+document.addEventListener('visibilitychange', function () { if (document.hidden) stop(); else start(); });
+
+setInterval(render, 1000);
+render();
+start();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+}
+</script>
+</body></html>
