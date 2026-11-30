@@ -15,6 +15,9 @@ body{color:var(--ink);font-family:Pretendard,-apple-system,"Apple SD Gothic Neo"
 button,input{font:inherit;color:inherit}
 header{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .stop{font-size:19px;font-weight:700}
+.inst{border:0;border-radius:99px;background:#3466f0;color:#fff;font-weight:700;font-size:15px;height:36px;padding:0 16px;cursor:pointer}
+.inst[hidden]{display:none}
+.right{display:flex;align-items:center;gap:12px}
 .clock{font-size:17px;color:var(--sub);font-variant-numeric:tabular-nums}
 .hero{margin-top:16px;border-radius:26px;padding:24px 22px 22px;background:var(--card);border:1px solid var(--line);transition:background .4s}
 .hero.ok{background:linear-gradient(160deg,rgba(52,211,153,.16),var(--card) 60%)}
@@ -54,7 +57,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--bus);outline-of
 @media (prefers-reduced-motion:reduce){.icon.spin svg{animation:none}.hero{transition:none}}
 </style></head>
 <body>
-<header><div class="stop">삼양초등학교</div><div class="clock" id="clock"></div></header>
+<header><div class="stop">삼양초등학교</div><div class="right"><button class="inst" id="inst" type="button" hidden>설치</button><div class="clock" id="clock"></div></div></header>
 <section class="hero" id="hero"><span class="pill">불러오는 중</span></section>
 <ul class="list" id="list"></ul>
 <footer>
@@ -161,6 +164,14 @@ function fetchNow() {
 function start() { stop(); fetchNow(); timer = setInterval(fetchNow, EVERY); }
 function stop() { if (timer) clearInterval(timer); timer = null; }
 
+var deferred = null;
+window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; $('inst').hidden = false; });
+window.addEventListener('appinstalled', function () { deferred = null; $('inst').hidden = true; });
+$('inst').addEventListener('click', function () {
+  if (!deferred) return;
+  deferred.prompt();
+  deferred.userChoice.then(function () { deferred = null; $('inst').hidden = true; });
+});
 $('re').addEventListener('click', fetchNow);
 $('set').addEventListener('click', function () {
   var f = $('form');
