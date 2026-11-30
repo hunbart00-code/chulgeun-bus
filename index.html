@@ -6,12 +6,15 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com">
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 :root{--bg:#0f1216;--card:#191d23;--line:#272c34;--ink:#f3f5f8;--sub:#8d96a5;--ok:#34d399;--tight:#fbbf24;--late:#f87171;--bus:#3466f0}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{background:var(--bg)}
-body{color:var(--ink);font-family:Pretendard,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;-webkit-font-smoothing:antialiased;max-width:520px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top)) 18px calc(36px + env(safe-area-inset-bottom))}
+body{color:var(--ink);font-family:"Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;-webkit-font-smoothing:antialiased;max-width:520px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top)) 18px calc(36px + env(safe-area-inset-bottom))}
 button,input{font:inherit;color:inherit}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .stop{font-size:19px;font-weight:700}
@@ -109,6 +112,12 @@ var TABS = [
 ];
 var STOPS = { east: { name: '삼양초등학교', dir: '동쪽 · 조천 방면' }, west: { name: '삼양동주민센터', dir: '서쪽 · 제주시 방면' } };
 var data = { east: { buses: [], got: 0, err: '' }, west: { buses: [], got: 0, err: '' } };
+['east', 'west'].forEach(function (s) {
+  try {
+    var c = JSON.parse(localStorage.getItem('bus_data_' + s) || 'null');
+    if (c && Date.now() - c.got < 300000) { data[s].buses = c.buses; data[s].got = c.got; }
+  } catch (e) {}
+});
 var busy = {};
 var timer = null;
 
@@ -192,7 +201,7 @@ function render() {
   $('clock').textContent = hm(new Date());
   $('stop').innerHTML = esc(st.name) + '<small>' + esc(st.dir) + '</small>';
   $('set').innerHTML = (c.target ? '목표 <b>' + esc(c.target) + '</b> · ' : '') + '걷기 <b>' + walk(c.stop) + '분</b> · 버스 <b>' + esc(c.ride) + '분</b>';
-  $('upd').textContent = d.got ? hm(new Date(d.got)) + ' 갱신' : '';
+  $('upd').textContent = d.got ? hm(new Date(d.got)) + (d.stale ? ' · 연결 끊김' : ' 갱신') : '';
 
   var hero = $('hero'), list = $('list');
   if (d.err) {
@@ -225,21 +234,31 @@ function render() {
   }).join('');
 }
 
-function fetchNow() {
-  var s = cfg().stop;
+function fetchNow(other) {
+  var s = other || cfg().stop;
   if (busy[s]) return;
   busy[s] = true;
-  $('re').classList.add('spin');
-  fetch(API + '&stop=' + s + '&t=' + Date.now(), { cache: 'no-store' })
+  if (!other) $('re').classList.add('spin');
+  var ctl = window.AbortController ? new AbortController() : null;
+  var kill = ctl ? setTimeout(function () { ctl.abort(); }, 12000) : 0;
+  fetch(API + '&stop=' + s + '&t=' + Date.now(), { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
     .then(function (res) { if (!res.ok) throw new Error('http'); return res.json(); })
     .then(function (r) {
-      data[s].got = Date.now();
+      data[s].got = Date.now(); data[s].stale = false;
       if (r && r.error) { data[s].err = r.error; data[s].buses = []; }
-      else { data[s].err = ''; data[s].buses = (r && r.buses) || []; }
+      else {
+        data[s].err = ''; data[s].buses = (r && r.buses) || [];
+        try { localStorage.setItem('bus_data_' + s, JSON.stringify({ buses: data[s].buses, got: data[s].got })); } catch (e) {}
+      }
     })
-    .catch(function () { data[s].err = '연결이 끊겼습니다. 새로고침을 눌러 주세요.'; })
+    .catch(function () {
+      if (data[s].got && Date.now() - data[s].got < 300000 && data[s].buses.length) data[s].stale = true;
+      else data[s].err = '연결이 끊겼습니다. 새로고침을 눌러 주세요.';
+    })
     .then(function () {
-      busy[s] = false; $('re').classList.remove('spin');
+      clearTimeout(kill);
+      busy[s] = false;
+      if (!busy[cfg().stop]) $('re').classList.remove('spin');
       render();
       if (!$('form').hidden) renderRoutes();
     });
@@ -259,7 +278,11 @@ function autoTab() {
 }
 var hiddenAt = 0;
 
-function start() { stop(); fetchNow(); timer = setInterval(fetchNow, EVERY); }
+var prefetched = false;
+function start() {
+  stop(); fetchNow(); timer = setInterval(function () { fetchNow(); }, EVERY);
+  if (!prefetched) { prefetched = true; setTimeout(function () { fetchNow(cfg().stop === 'east' ? 'west' : 'east'); }, 1500); }
+}
 function stop() { if (timer) clearInterval(timer); timer = null; }
 
 function renderSeg() {
@@ -307,7 +330,7 @@ $('inst').addEventListener('click', function () {
   deferred.prompt();
   deferred.userChoice.then(function () { deferred = null; $('inst').hidden = true; });
 });
-$('re').addEventListener('click', fetchNow);
+$('re').addEventListener('click', function () { fetchNow(); });
 $('set').addEventListener('click', function () { openForm($('form').hidden); });
 $('fN').addEventListener('input', function () { setCfg({ name: this.value.trim() }); renderTabs(); render(); });
 $('fN').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); this.blur(); } });
