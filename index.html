@@ -20,8 +20,8 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .inst{border:0;border-radius:99px;background:var(--bus);color:#fff;font-weight:700;font-size:15px;height:36px;padding:0 16px;cursor:pointer}
 .inst[hidden]{display:none}
 .clock{font-size:17px;color:var(--sub);font-variant-numeric:tabular-nums}
-.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:16px;padding:5px;border-radius:16px;background:var(--card);border:1px solid var(--line)}
-.tab{height:42px;border:0;border-radius:12px;background:transparent;color:var(--sub);font-size:16px;font-weight:700;cursor:pointer}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:16px;padding:4px;border-radius:16px;background:var(--card);border:1px solid var(--line)}
+.tab{height:42px;border:0;border-radius:12px;background:transparent;color:var(--sub);font-size:15px;font-weight:700;letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px;cursor:pointer}
 .tab.on{background:#2a303a;color:var(--ink)}
 .tab.empty{font-weight:500;color:#5d6674}
 .tab.empty.on{color:var(--sub)}
@@ -99,8 +99,9 @@ var API = 'https://script.google.com/macros/s/AKfycbwGPaFrDGw30xT82De9CAYD-r9KOm
 var EVERY = 20000;
 var TABS = [
   { id: 'jocheon', name: '조천초', stop: 'east', target: '08:40', ride: 15, routes: ['201', '311', '325', '341', '380'] },
-  { id: 'd2', name: '', stop: 'west', target: '', ride: 25, routes: null, free: true },
-  { id: 'd3', name: '', stop: 'west', target: '', ride: 25, routes: null, free: true }
+  { id: 'merit', name: '메리트', stop: 'west', target: '', ride: 25, routes: null },
+  { id: 'jungang', name: '중앙여중', stop: 'west', target: '', ride: 25, routes: null },
+  { id: 'd4', name: '', stop: 'west', target: '', ride: 25, routes: null, free: true }
 ];
 var STOPS = { east: { name: '삼양초등학교', dir: '동쪽 · 조천 방면' }, west: { name: '삼양동주민센터', dir: '서쪽 · 제주시 방면' } };
 var data = { east: { buses: [], got: 0, err: '' }, west: { buses: [], got: 0, err: '' } };
